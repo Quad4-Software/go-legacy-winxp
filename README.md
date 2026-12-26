@@ -44,7 +44,7 @@ Current release includes all [go-legacy-win7](https://github.com/thongtech/go-le
 - Fall back to `NtSetInformationFile` when `SetFileInformationByHandle` and `GetFinalPathNameByHandle` are unavailable
 - Includes all improvements and bug fixes from the corresponding upstream Go release
 
-Inherited from go-legacy-win7 1.27.1:
+Inherited from go-legacy-win7 1.27.5:
 
 - PE images default to Windows 7 (6.1) in the win7 parent, then this fork stamps 5.1 for XP
 - System DLLs load by absolute path where `LOAD_LIBRARY_SEARCH_SYSTEM32` is rejected
@@ -118,7 +118,7 @@ After installation, verify the installation by opening a **new terminal** and ru
 go version
 ```
 
-The version string should report `go1.27.1` from this tree.
+The version string should report `go1.27.5` from this tree.
 
 ### Docker toolchain build
 

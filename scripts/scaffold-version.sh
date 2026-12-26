@@ -154,13 +154,21 @@ rsync_win7() {
   echo "rsync win7 tree into $ROOT"
   rsync -a --delete \
     --exclude='.git' \
-    --exclude='bin' \
-    --exclude='pkg' \
+    --exclude='/bin/' \
+    --exclude='/pkg/' \
+    --exclude='/src/cmd/cgo/zdefaultcc.go' \
+    --exclude='/src/cmd/dist/dist' \
+    --exclude='/src/cmd/go/internal/cfg/zdefaultcc.go' \
+    --exclude='/src/cmd/internal/objabi/zbootstrap.go' \
+    --exclude='/src/go/build/zcgo.go' \
+    --exclude='/src/internal/buildcfg/zbootstrap.go' \
+    --exclude='/src/internal/runtime/sys/zversion.go' \
+    --exclude='/src/time/tzdata/zzipdata.go' \
     --exclude='AGENTS.md' \
     --exclude='skills' \
     --exclude='scripts' \
     --exclude='docker' \
-    --exclude='testdata' \
+    --exclude='/testdata/' \
     "$src/" "$ROOT/"
 }
 

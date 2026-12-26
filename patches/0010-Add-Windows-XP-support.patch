@@ -583,7 +583,7 @@ index 2b28faa4..6ccc696d 100644
  	syscall.SyscallN(procSetThreadpoolThreadMaximum.Addr(), uintptr(pool), uintptr(max))
  	return
 diff --git a/src/internal/poll/fd_windows.go b/src/internal/poll/fd_windows.go
-index d69a7c7b..227d29f9 100644
+index acc0d486..f96a4452 100644
 --- a/src/internal/poll/fd_windows.go
 +++ b/src/internal/poll/fd_windows.go
 @@ -23,6 +23,10 @@ var (
@@ -1086,10 +1086,10 @@ index 0616e53f..2196aa06 100644
  	info := windows.OSVERSIONINFOW{}
  	info.OSVersionInfoSize = uint32(unsafe.Sizeof(info))
 diff --git a/src/runtime/signal_windows.go b/src/runtime/signal_windows.go
-index 40547b81..08c26450 100644
+index 3423a660..d239d754 100644
 --- a/src/runtime/signal_windows.go
 +++ b/src/runtime/signal_windows.go
-@@ -11,9 +11,17 @@ import (
+@@ -12,9 +12,17 @@ import (
  )
  
  func preventErrorDialogs() {
@@ -1107,7 +1107,7 @@ index 40547b81..08c26450 100644
  	// Disable WER fault reporting UI.
  	// Do this even if WER is disabled as a whole,
  	// as WER might be enabled later with setTraceback("wer")
-@@ -25,6 +33,9 @@ func preventErrorDialogs() {
+@@ -26,6 +34,9 @@ func preventErrorDialogs() {
  
  // enableWER re-enables Windows error reporting without fault reporting UI.
  func enableWER() {
@@ -1117,7 +1117,7 @@ index 40547b81..08c26450 100644
  	// re-enable Windows Error Reporting
  	errormode := stdcall(_GetErrorMode)
  	if errormode&windows.SEM_NOGPFAULTERRORBOX != 0 {
-@@ -41,13 +52,13 @@ func sigresume()
+@@ -42,13 +53,13 @@ func sigresume()
  
  func initExceptionHandler() {
  	stdcall(_AddVectoredExceptionHandler, 1, abi.FuncPCABI0(exceptiontramp))
@@ -1136,7 +1136,7 @@ index 40547b81..08c26450 100644
  	}
  }
  
-@@ -458,6 +469,9 @@ func dieFromException(info *windows.ExceptionRecord, r *windows.Context) {
+@@ -466,6 +477,9 @@ func dieFromException(info *windows.ExceptionRecord, r *windows.Context) {
  			}
  		}
  	}

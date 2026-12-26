@@ -47,7 +47,7 @@ What it does:
 
 1. Preserves XP sources from `scripts/xp-files.list` and fork paths from `scripts/fork-files.list`
 2. Checks out the win7 tag into the work dir
-3. Rsyncs win7 into this tree (keeps `.git`, excludes fork dirs)
+3. Rsyncs win7 into this tree (keeps `.git`, excludes fork dirs and repo-root `bin/`, `pkg/`, and `testdata/` only so stdlib paths such as `src/**/testdata` and `**/pkg` still update)
 4. Restores preserved XP + fork identity
 5. Regenerates `patches/0010-Add-Windows-XP-support.patch` via `scripts/regenerate-xp-patch.sh`
 6. Builds and runs PE checks unless skipped
