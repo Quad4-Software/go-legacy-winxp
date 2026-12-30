@@ -1272,7 +1272,7 @@ index 3423a660..b1597e6c 100644
  }
  
 diff --git a/src/syscall/zsyscall_windows.go b/src/syscall/zsyscall_windows.go
-index 5bfe2ece..c74a1d1a 100644
+index 5bfe2ece..1a85998d 100644
 --- a/src/syscall/zsyscall_windows.go
 +++ b/src/syscall/zsyscall_windows.go
 @@ -473,6 +473,9 @@ func CancelIo(s Handle) (err error) {
@@ -1339,7 +1339,7 @@ index 5bfe2ece..c74a1d1a 100644
  	r1, _, e1 := SyscallN(procSetFileCompletionNotificationModes.Addr(), uintptr(handle), uintptr(flags))
  	if r1 == 0 {
  		err = errnoErr(e1)
-@@ -1076,6 +1098,17 @@ func SetFileCompletionNotificationModes(handle Handle, flags uint8) (err error)
+@@ -1076,6 +1098,26 @@ func SetFileCompletionNotificationModes(handle Handle, flags uint8) (err error)
  }
  
  func setFileInformationByHandle(handle Handle, fileInformationClass uint32, buf unsafe.Pointer, bufsize uint32) (err error) {
@@ -1347,17 +1347,26 @@ index 5bfe2ece..c74a1d1a 100644
 +		const fileEndOfFileInfo = 6
 +		if fileInformationClass == fileEndOfFileInfo && bufsize >= 8 {
 +			length := *(*int64)(buf)
++			curoffset, err := Seek(handle, 0, 1)
++			if err != nil {
++				return err
++			}
 +			if err := setFilePointerEx(handle, length, nil, FILE_BEGIN); err != nil {
 +				return err
 +			}
-+			return SetEndOfFile(handle)
++			truncerr := SetEndOfFile(handle)
++			_, seekerr := Seek(handle, curoffset, 0)
++			if truncerr != nil {
++				return truncerr
++			}
++			return seekerr
 +		}
 +		return EWINDOWS
 +	}
  	r1, _, e1 := SyscallN(procSetFileInformationByHandle.Addr(), uintptr(handle), uintptr(fileInformationClass), uintptr(buf), uintptr(bufsize))
  	if r1 == 0 {
  		err = errnoErr(e1)
-@@ -1125,6 +1158,9 @@ func UnmapViewOfFile(addr uintptr) (err error) {
+@@ -1125,6 +1167,9 @@ func UnmapViewOfFile(addr uintptr) (err error) {
  }
  
  func updateProcThreadAttribute(attrlist *_PROC_THREAD_ATTRIBUTE_LIST, flags uint32, attr uintptr, value unsafe.Pointer, size uintptr, prevvalue unsafe.Pointer, returnedsize *uintptr) (err error) {

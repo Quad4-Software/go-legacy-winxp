@@ -1102,10 +1102,19 @@ func setFileInformationByHandle(handle Handle, fileInformationClass uint32, buf 
 		const fileEndOfFileInfo = 6
 		if fileInformationClass == fileEndOfFileInfo && bufsize >= 8 {
 			length := *(*int64)(buf)
+			curoffset, err := Seek(handle, 0, 1)
+			if err != nil {
+				return err
+			}
 			if err := setFilePointerEx(handle, length, nil, FILE_BEGIN); err != nil {
 				return err
 			}
-			return SetEndOfFile(handle)
+			truncerr := SetEndOfFile(handle)
+			_, seekerr := Seek(handle, curoffset, 0)
+			if truncerr != nil {
+				return truncerr
+			}
+			return seekerr
 		}
 		return EWINDOWS
 	}

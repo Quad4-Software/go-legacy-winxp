@@ -103,6 +103,7 @@ func runAllChecks(passed *int) {
 	runCheck("os_chdir", checkChdir, passed)
 	runCheck("os_truncate", func() error { return checkTruncate(dir) }, passed)
 	runCheck("os_chtimes", func() error { return checkChtimes(dir) }, passed)
+	runCheck("os_root_chmod", func() error { return checkRootChmod(dir) }, passed)
 
 	section("stdlib")
 	runCheck("crypto_sha256", checkSHA256, passed)
