@@ -21,7 +21,6 @@ services:
       DEBUG: "Y"
       QEMU_TIMEOUT: "1800"
     devices:
-      - /dev/kvm
       - /dev/net/tun
     cap_add:
       - NET_ADMIN

@@ -71,7 +71,10 @@ Authoritative list: `scripts/xp-files.list`. Summary:
 - `src/internal/syscall/windows/symlink_windows.go`
 - `src/internal/syscall/windows/types_windows.go`
 - `src/internal/syscall/windows/zsyscall_windows.go`
+- `src/internal/poll/fd_windows.go`
 - `src/net/fd_windows.go` (ignore unsupported UDP WSAIoctl on XP)
+- `src/net/interface_windows.go` (XP adapter prefix fallback)
+- `src/net/sock_windows.go`
 - `src/os/dir_windows.go`
 - `src/os/file_windows.go`
 - `src/os/types_windows.go`
@@ -79,6 +82,7 @@ Authoritative list: `scripts/xp-files.list`. Summary:
 - `src/runtime/os_windows.go`
 - `src/runtime/signal_windows.go`
 - `src/syscall/zsyscall_windows.go`
+- `src/testing/testing.go` (working-directory restore fallback)
 
 Vista+ APIs must stay **dynamically loaded** (not `cgo_import_dynamic` static imports) when missing on XP.
 
@@ -125,7 +129,7 @@ Static XP checks (builds `windows/386` and `windows/amd64` smoke binaries):
 ./scripts/check-xp-pe.sh
 ```
 
-Live XP smoke test via Docker (`dockurr/windows`, `VERSION=xp`, KVM or TCG):
+Live XP smoke test via Docker or Podman (`dockurr/windows`, `VERSION=xp`, KVM or TCG):
 
 ```bash
 ./scripts/test-xp-docker.sh

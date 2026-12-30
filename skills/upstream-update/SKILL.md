@@ -72,7 +72,7 @@ cat VERSION
 ./scripts/check-xp-pe.sh
 ```
 
-Optional live XP (needs Docker + `/dev/kvm`):
+Optional live XP with Docker or Podman:
 
 ```bash
 ./scripts/test-xp-docker.sh

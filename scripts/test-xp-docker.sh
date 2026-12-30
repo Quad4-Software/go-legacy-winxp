@@ -233,6 +233,18 @@ echo "container runtime: $RUNTIME"
 
 detect_xp_kvm
 
+KVM_COMPOSE=""
+if [[ "${XP_KVM}" != [Nn]* ]]; then
+  KVM_COMPOSE="$(mktemp /tmp/go-legacy-winxp-kvm-compose.XXXXXX)"
+  cat > "$KVM_COMPOSE" <<'EOF'
+services:
+  windows-xp:
+    devices:
+      - /dev/kvm
+EOF
+  COMPOSE+=(-f "$KVM_COMPOSE")
+fi
+
 if [[ -f "$(resolve_storage_dir)/windows.boot" ]]; then
   if [[ "${XP_KVM}" == [Nn]* ]]; then
     TIMEOUT_SECS="${XP_TEST_TIMEOUT:-3600}"
@@ -262,12 +274,6 @@ setup_storage_dir
 
 validate_xp_storage
 
-echo "starting Windows XP container (web UI on http://127.0.0.1:8006/)"
-echo "guest stdout/stderr will be saved to docker/xp/shared/smoke.out and smoke.log"
-echo "first boot downloads and installs XP then runs docker/xp/oem/install.bat"
-echo "accelerator XP_KVM=${XP_KVM}"
-"${COMPOSE[@]}" up -d --build
-
 compose_down() {
   if [[ "$RUNTIME" == "podman" ]]; then
     "${COMPOSE[@]}" down >/dev/null 2>&1 || podman rm -f go-legacy-winxp-test >/dev/null 2>&1 || true
@@ -288,12 +294,24 @@ compose_logs() {
 cleanup() {
   local code="$1"
   if [[ "${XP_KEEP:-}" == "1" || "$code" -eq 0 ]]; then
+    if [[ -n "$KVM_COMPOSE" ]]; then
+      rm -f "$KVM_COMPOSE"
+    fi
     echo "leaving guest running, UI at http://127.0.0.1:8006/"
     return
   fi
   compose_down
+  if [[ -n "$KVM_COMPOSE" ]]; then
+    rm -f "$KVM_COMPOSE"
+  fi
 }
 trap 'cleanup $?' EXIT
+
+echo "starting Windows XP container (web UI on http://127.0.0.1:8006/)"
+echo "guest stdout/stderr will be saved to docker/xp/shared/smoke.out and smoke.log"
+echo "first boot downloads and installs XP then runs docker/xp/oem/install.bat"
+echo "accelerator XP_KVM=${XP_KVM}"
+"${COMPOSE[@]}" up -d --build
 
 deadline=$((SECONDS + TIMEOUT_SECS))
 echo "waiting up to ${TIMEOUT_SECS}s for PASS/FAIL in $RESULT"

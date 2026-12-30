@@ -17,7 +17,7 @@ description: >-
    - Fails if Vista+ APIs appear as static imports
 
 2. **Live guest (optional)** `./scripts/test-xp-docker.sh`
-   - Requires Docker. Uses KVM when it is safe, otherwise TCG (`XP_KVM=N`)
+   - Requires Docker or Podman. Uses KVM when it is available and safe, otherwise TCG (`XP_KVM=N`)
    - Runs `dockurr/windows` with `VERSION=xp`
    - Guest runs `docker/xp/oem/install.bat` (first install) or `docker/xp/shared/run.bat` (retest)
    - Host waits for `docker/xp/shared/result.txt` containing only `PASS` or `FAIL`
@@ -31,10 +31,10 @@ Wine is **not** an XP oracle.
 cd src && ./make.bash && cd ..
 ./bin/go version
 
-# Live test only
-docker info
-ls -l /dev/kvm
-# Nested hosts often need TCG: XP_KVM=N ./scripts/test-xp-docker.sh
+# Live test only: use docker or podman
+docker info  # or: podman info
+# /dev/kvm is optional. Nested hosts often need TCG:
+XP_KVM=N ./scripts/test-xp-docker.sh
 ```
 
 ## Commands
