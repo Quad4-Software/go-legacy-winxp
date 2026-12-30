@@ -8,7 +8,7 @@ LLMs are used to maintain and verify this repository: Cursor (Grok 4.6 / Grok 4.
 
 ## Verified on Windows XP
 
-Windows XP SP3 running `reticulum-go --version` and `testdata/xp-hello`, plus the 32-check smoke, all built with this toolchain for `windows/386` (PE 5.1):
+Windows XP SP3 running `reticulum-go --version` and `testdata/xp-hello`, plus the smoke suite, all built with this toolchain for `windows/386` (PE 5.1):
 
 ![Windows XP running reticulum-go and a Go test program](docs/xp-guest-reticulum-go.png)
 

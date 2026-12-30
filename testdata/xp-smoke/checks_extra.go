@@ -527,7 +527,7 @@ func checkOSFileSeekReadAt(dir string) error {
 	if err := f.Close(); err != nil {
 		return err
 	}
-	f, err = os.Open(path)
+	f, err = os.OpenFile(path, os.O_RDWR, 0)
 	if err != nil {
 		return err
 	}
@@ -976,7 +976,7 @@ func checkNetURLParse() error {
 		return fmt.Errorf("query=%v", q)
 	}
 	esc := url.QueryEscape("a b&c")
-	if !strings.Contains(esc, "%20") {
+	if esc != "a+b%26c" {
 		return fmt.Errorf("escape=%q", esc)
 	}
 	if u.Fragment != "frag" {
