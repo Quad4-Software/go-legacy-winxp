@@ -243,6 +243,30 @@ func checkTruncate(dir string) error {
 	return nil
 }
 
+func checkChtimes(dir string) error {
+	path := filepath.Join(dir, "go-legacy-winxp-chtimes.bin")
+	if err := os.WriteFile(path, []byte("x"), 0o644); err != nil {
+		return err
+	}
+	defer os.Remove(path)
+	want := time.Date(2020, 5, 6, 7, 8, 9, 0, time.UTC)
+	if err := os.Chtimes(path, want, want); err != nil {
+		return err
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return err
+	}
+	diff := info.ModTime().Sub(want)
+	if diff < 0 {
+		diff = -diff
+	}
+	if diff > 2*time.Second {
+		return fmt.Errorf("mtime=%s want %s", info.ModTime(), want)
+	}
+	return nil
+}
+
 func checkSHA256() error {
 	sum := sha256.Sum256([]byte("go-legacy-winxp"))
 	if sum == ([32]byte{}) {

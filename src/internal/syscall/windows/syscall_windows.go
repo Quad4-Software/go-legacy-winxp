@@ -281,7 +281,7 @@ func loadWSASendRecvMsg() error {
 		if sendRecvMsgFunc.err != nil {
 			return
 		}
-		defer syscall.CloseHandle(s)
+		defer syscall.Closesocket(s)
 		var n uint32
 		sendRecvMsgFunc.err = syscall.WSAIoctl(s,
 			syscall.SIO_GET_EXTENSION_FUNCTION_POINTER,
@@ -606,6 +606,7 @@ const (
 	STATUS_NOT_SUPPORTED             NTStatus = 0xC00000BB
 	STATUS_INVALID_PARAMETER         NTStatus = 0xC000000D
 	STATUS_INVALID_INFO_CLASS        NTStatus = 0xC0000003
+	STATUS_INFO_LENGTH_MISMATCH      NTStatus = 0xC0000004
 	STATUS_ACCESS_DENIED             NTStatus = 0xC0000022
 	STATUS_NO_SUCH_FILE              NTStatus = 0xC000000F
 	STATUS_NO_MORE_FILES             NTStatus = 0x80000006

@@ -580,8 +580,9 @@ func deleteat(objAttrs *OBJECT_ATTRIBUTES, name string, options uint32) error {
 	case nil:
 		return nil
 	case STATUS_INVALID_INFO_CLASS, // the operating system doesn't support FileDispositionInformationEx
-		STATUS_INVALID_PARAMETER, // the operating system doesn't support one of the flags
-		STATUS_NOT_SUPPORTED:     // the file system doesn't support FILE_DISPOSITION_INFORMATION_EX or one of the flags
+		STATUS_INVALID_PARAMETER,    // the operating system doesn't support one of the flags
+		STATUS_INFO_LENGTH_MISMATCH, // Windows XP reports an unknown information class this way
+		STATUS_NOT_SUPPORTED:        // the file system doesn't support FILE_DISPOSITION_INFORMATION_EX or one of the flags
 		// The kernel takes the call, so the volume refused it (FAT32,
 		// exFAT). Upstream's own fallback answers.
 		return deleteatFallback(h)

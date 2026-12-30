@@ -300,6 +300,22 @@ index 9861e764..dc40b9bf 100644
  const FAIL_FAST_GENERATE_EXCEPTION_ADDRESS = 0x1
  
  const (
+diff --git a/src/internal/syscall/windows/at_windows.go b/src/internal/syscall/windows/at_windows.go
+index 5e54ea17..f395b087 100644
+--- a/src/internal/syscall/windows/at_windows.go
++++ b/src/internal/syscall/windows/at_windows.go
+@@ -580,8 +580,9 @@ func deleteat(objAttrs *OBJECT_ATTRIBUTES, name string, options uint32) error {
+ 	case nil:
+ 		return nil
+ 	case STATUS_INVALID_INFO_CLASS, // the operating system doesn't support FileDispositionInformationEx
+-		STATUS_INVALID_PARAMETER, // the operating system doesn't support one of the flags
+-		STATUS_NOT_SUPPORTED:     // the file system doesn't support FILE_DISPOSITION_INFORMATION_EX or one of the flags
++		STATUS_INVALID_PARAMETER,    // the operating system doesn't support one of the flags
++		STATUS_INFO_LENGTH_MISMATCH, // Windows XP reports an unknown information class this way
++		STATUS_NOT_SUPPORTED:        // the file system doesn't support FILE_DISPOSITION_INFORMATION_EX or one of the flags
+ 		// The kernel takes the call, so the volume refused it (FAT32,
+ 		// exFAT). Upstream's own fallback answers.
+ 		return deleteatFallback(h)
 diff --git a/src/internal/syscall/windows/registry/zsyscall_windows.go b/src/internal/syscall/windows/registry/zsyscall_windows.go
 index 07371f13..1c67fcf2 100644
 --- a/src/internal/syscall/windows/registry/zsyscall_windows.go
@@ -315,18 +331,9 @@ index 07371f13..1c67fcf2 100644
  	if r0 != 0 {
  		regerrno = syscall.Errno(r0)
 diff --git a/src/internal/syscall/windows/syscall_windows.go b/src/internal/syscall/windows/syscall_windows.go
-index 31db0466..7e0d8c3f 100644
+index 31db0466..ef3c2283 100644
 --- a/src/internal/syscall/windows/syscall_windows.go
 +++ b/src/internal/syscall/windows/syscall_windows.go
-@@ -281,7 +281,7 @@ func loadWSASendRecvMsg() error {
- 		if sendRecvMsgFunc.err != nil {
- 			return
- 		}
--		defer syscall.Closesocket(s)
-+		defer syscall.CloseHandle(s)
- 		var n uint32
- 		sendRecvMsgFunc.err = syscall.WSAIoctl(s,
- 			syscall.SIO_GET_EXTENSION_FUNCTION_POINTER,
 @@ -414,6 +414,10 @@ const (
  
  //sys	GetFinalPathNameByHandle(file syscall.Handle, filePath *uint16, filePathSize uint32, flags uint32) (n uint32, err error) = kernel32.GetFinalPathNameByHandleW
@@ -348,9 +355,11 @@ index 31db0466..7e0d8c3f 100644
  //sys	RtlGenRandom(buf []byte) (err error) = advapi32.SystemFunction036
  
  func ErrorLoadingProcessPrng() error {
-@@ -600,6 +607,15 @@ const (
+@@ -599,7 +606,17 @@ const (
+ 	STATUS_NOT_SUPPORTED             NTStatus = 0xC00000BB
  	STATUS_INVALID_PARAMETER         NTStatus = 0xC000000D
  	STATUS_INVALID_INFO_CLASS        NTStatus = 0xC0000003
++	STATUS_INFO_LENGTH_MISMATCH      NTStatus = 0xC0000004
  	STATUS_ACCESS_DENIED             NTStatus = 0xC0000022
 +	STATUS_NO_SUCH_FILE              NTStatus = 0xC000000F
 +	STATUS_NO_MORE_FILES             NTStatus = 0x80000006
@@ -393,7 +402,7 @@ index 7ab9032a..699c6530 100644
  type FILE_DISPOSITION_INFORMATION struct {
  	DeleteFile byte
 diff --git a/src/internal/syscall/windows/zsyscall_windows.go b/src/internal/syscall/windows/zsyscall_windows.go
-index 2b28faa4..6ccc696d 100644
+index 2b28faa4..ffdac2f5 100644
 --- a/src/internal/syscall/windows/zsyscall_windows.go
 +++ b/src/internal/syscall/windows/zsyscall_windows.go
 @@ -111,6 +111,7 @@ var (
@@ -526,7 +535,7 @@ index 2b28faa4..6ccc696d 100644
  	r1, _, e1 := syscall.SyscallN(procSetFileInformationByHandle.Addr(), uintptr(handle), uintptr(fileInformationClass), uintptr(buf), uintptr(bufsize))
  	if r1 == 0 {
  		err = errnoErr(e1)
-@@ -554,6 +628,55 @@ func SetFileInformationByHandle(handle syscall.Handle, fileInformationClass uint
+@@ -554,6 +628,56 @@ func SetFileInformationByHandle(handle syscall.Handle, fileInformationClass uint
  	return
  }
  
@@ -536,6 +545,7 @@ index 2b28faa4..6ccc696d 100644
 +	LastWriteTime  int64
 +	ChangeTime     int64
 +	FileAttributes uint32
++	_              uint32 // FILE_BASIC_INFORMATION is 40 bytes on 386 too
 +}
 +
 +func ntSetFileBasicInfo(handle syscall.Handle, buf unsafe.Pointer) error {
@@ -676,6 +686,111 @@ index 5171dcaa..a4426f92 100644
  		}
  	}
  	return nil
+diff --git a/src/net/interface_windows.go b/src/net/interface_windows.go
+index 7a5cb572..53657912 100644
+--- a/src/net/interface_windows.go
++++ b/src/net/interface_windows.go
+@@ -11,6 +11,13 @@ import (
+ 	"unsafe"
+ )
+ 
++// BACKPORT(NT_51): Windows XP's GetAdaptersAddresses does not fill in
++// OnLinkPrefixLength. Derive prefix lengths from the adapter's prefix table.
++var supportsVistaIP = func() bool {
++	major, _, _ := windows.KernelVersion()
++	return major >= 6
++}()
++
+ // adapterAddresses returns a list of IP adapter and address
+ // structures. The structure contains an IP adapter and flattened
+ // multiple IP addresses including unicast, anycast and multicast
+@@ -111,17 +118,36 @@ func interfaceAddrTable(ifi *Interface) ([]Addr, error) {
+ 		if index == 0 { // ipv6IfIndex is a substitute for ifIndex
+ 			index = aa.Ipv6IfIndex
+ 		}
++		var pfx4, pfx6 []IPNet
++		if !supportsVistaIP {
++			// BACKPORT(NT_51): XP does not fill in OnLinkPrefixLength.
++			pfx4, pfx6, err = addrPrefixTable(aa)
++			if err != nil {
++				return nil, err
++			}
++		}
+ 		if ifi == nil || ifi.Index == int(index) {
+ 			for puni := aa.FirstUnicastAddress; puni != nil; puni = puni.Next {
+ 				sa, err := puni.Address.Sockaddr.Sockaddr()
+ 				if err != nil {
+ 					return nil, os.NewSyscallError("sockaddr", err)
+ 				}
++				var l int
+ 				switch sa := sa.(type) {
+ 				case *syscall.SockaddrInet4:
+-					ifat = append(ifat, &IPNet{IP: IPv4(sa.Addr[0], sa.Addr[1], sa.Addr[2], sa.Addr[3]), Mask: CIDRMask(int(puni.OnLinkPrefixLength), 8*IPv4len)})
++					if supportsVistaIP {
++						l = int(puni.OnLinkPrefixLength)
++					} else {
++						l = addrPrefixLen(pfx4, IP(sa.Addr[:]))
++					}
++					ifat = append(ifat, &IPNet{IP: IPv4(sa.Addr[0], sa.Addr[1], sa.Addr[2], sa.Addr[3]), Mask: CIDRMask(l, 8*IPv4len)})
+ 				case *syscall.SockaddrInet6:
+-					ifa := &IPNet{IP: make(IP, IPv6len), Mask: CIDRMask(int(puni.OnLinkPrefixLength), 8*IPv6len)}
++					if supportsVistaIP {
++						l = int(puni.OnLinkPrefixLength)
++					} else {
++						l = addrPrefixLen(pfx6, IP(sa.Addr[:]))
++					}
++					ifa := &IPNet{IP: make(IP, IPv6len), Mask: CIDRMask(l, 8*IPv6len)}
+ 					copy(ifa.IP, sa.Addr[:])
+ 					ifat = append(ifat, ifa)
+ 				}
+@@ -145,6 +171,47 @@ func interfaceAddrTable(ifi *Interface) ([]Addr, error) {
+ 	return ifat, nil
+ }
+ 
++// BACKPORT(NT_51): addrPrefixTable returns the on-link prefixes reported by
++// GetAdaptersAddresses. Windows XP needs this instead of OnLinkPrefixLength.
++func addrPrefixTable(aa *windows.IpAdapterAddresses) (pfx4, pfx6 []IPNet, err error) {
++	for p := aa.FirstPrefix; p != nil; p = p.Next {
++		sa, err := p.Address.Sockaddr.Sockaddr()
++		if err != nil {
++			return nil, nil, os.NewSyscallError("sockaddr", err)
++		}
++		switch sa := sa.(type) {
++		case *syscall.SockaddrInet4:
++			pfx := IPNet{IP: IP(sa.Addr[:]), Mask: CIDRMask(int(p.PrefixLength), 8*IPv4len)}
++			pfx4 = append(pfx4, pfx)
++		case *syscall.SockaddrInet6:
++			pfx := IPNet{IP: IP(sa.Addr[:]), Mask: CIDRMask(int(p.PrefixLength), 8*IPv6len)}
++			pfx6 = append(pfx6, pfx)
++		}
++	}
++	return
++}
++
++// addrPrefixLen returns an appropriate prefix length in bits for ip from
++// pfxs. It returns 32 or 128 when no appropriate on-link prefix is found.
++func addrPrefixLen(pfxs []IPNet, ip IP) int {
++	var l int
++	for i := range pfxs {
++		if !pfxs[i].Contains(ip) {
++			continue
++		}
++		if m, _ := pfxs[i].Mask.Size(); m > l {
++			l = m
++		}
++	}
++	if l > 0 {
++		return l
++	}
++	if ip.To4() != nil {
++		return 8 * IPv4len
++	}
++	return 8 * IPv6len
++}
++
+ // interfaceMulticastAddrTable returns addresses for a specific
+ // interface.
+ func interfaceMulticastAddrTable(ifi *Interface) ([]Addr, error) {
 diff --git a/src/net/sock_windows.go b/src/net/sock_windows.go
 index eb26731f..4cfbca2f 100644
 --- a/src/net/sock_windows.go
@@ -867,10 +982,10 @@ index 34648e79..dd28fffa 100644
  
  	return &fileStat{
 diff --git a/src/runtime/netpoll_windows.go b/src/runtime/netpoll_windows.go
-index db5d0435..1745a352 100644
+index db5d0435..bc44869d 100644
 --- a/src/runtime/netpoll_windows.go
 +++ b/src/runtime/netpoll_windows.go
-@@ -187,21 +187,48 @@ func netpoll(delay int64) (gList, int32) {
+@@ -187,21 +187,53 @@ func netpoll(delay int64) (gList, int32) {
  	} else {
  		wait = uint32(delay / 1e6)
  	}
@@ -916,11 +1031,16 @@ index db5d0435..1745a352 100644
 +			if errno == windows.WAIT_TIMEOUT {
 +				return gList{}, 0
 +			}
-+			if errno == windows.ERROR_OPERATION_ABORTED {
-+				return gList{}, 0
++			if ov == nil {
++				// BACKPORT(NT_51): a thread alert is not an I/O completion.
++				if errno == windows.ERROR_OPERATION_ABORTED {
++					return gList{}, 0
++				}
++				println("runtime: GetQueuedCompletionStatus failed (errno=", errno, ")")
++				throw("runtime: netpoll failed")
 +			}
-+			println("runtime: GetQueuedCompletionStatus failed (errno=", errno, ")")
-+			throw("runtime: netpoll failed")
++			// A failed I/O operation still dequeues a completion packet.
++			// Fall through so that a canceled operation wakes its waiter.
 +		}
 +		entries[0] = overlappedEntry{key: key, ov: ov, qty: bytes}
 +		n = 1
@@ -1086,7 +1206,7 @@ index 0616e53f..2196aa06 100644
  	info := windows.OSVERSIONINFOW{}
  	info.OSVersionInfoSize = uint32(unsafe.Sizeof(info))
 diff --git a/src/runtime/signal_windows.go b/src/runtime/signal_windows.go
-index 3423a660..d239d754 100644
+index 3423a660..b1597e6c 100644
 --- a/src/runtime/signal_windows.go
 +++ b/src/runtime/signal_windows.go
 @@ -12,9 +12,17 @@ import (
@@ -1117,7 +1237,7 @@ index 3423a660..d239d754 100644
  	// re-enable Windows Error Reporting
  	errormode := stdcall(_GetErrorMode)
  	if errormode&windows.SEM_NOGPFAULTERRORBOX != 0 {
-@@ -42,13 +53,13 @@ func sigresume()
+@@ -42,13 +53,18 @@ func sigresume()
  
  func initExceptionHandler() {
  	stdcall(_AddVectoredExceptionHandler, 1, abi.FuncPCABI0(exceptiontramp))
@@ -1126,7 +1246,12 @@ index 3423a660..d239d754 100644
 -		// note: SetUnhandledExceptionFilter handler won't be called, if debugging.
 -		stdcall(_SetUnhandledExceptionFilter, abi.FuncPCABI0(lastcontinuetramp))
 -	} else {
-+	if _AddVectoredContinueHandler != nil {
++	// Never use vectored continue handlers on 386: sys_windows_386.s defines
++	// firstcontinuetramp as a bare INT 3 stub ("is never called"), so
++	// registering it turns every exception that reaches the continue chain into
++	// an unhandled breakpoint. Upstream uses SetUnhandledExceptionFilter on 386,
++	// which is also what Windows XP needs.
++	if GOARCH != "386" && _AddVectoredContinueHandler != nil {
  		stdcall(_AddVectoredContinueHandler, 1, abi.FuncPCABI0(firstcontinuetramp))
  		stdcall(_AddVectoredContinueHandler, 0, abi.FuncPCABI0(lastcontinuetramp))
 +	} else {
@@ -1136,7 +1261,7 @@ index 3423a660..d239d754 100644
  	}
  }
  
-@@ -466,6 +477,9 @@ func dieFromException(info *windows.ExceptionRecord, r *windows.Context) {
+@@ -466,6 +482,9 @@ func dieFromException(info *windows.ExceptionRecord, r *windows.Context) {
  			}
  		}
  	}
@@ -1242,3 +1367,33 @@ index 5bfe2ece..c74a1d1a 100644
  	r1, _, e1 := SyscallN(procUpdateProcThreadAttribute.Addr(), uintptr(unsafe.Pointer(attrlist)), uintptr(flags), uintptr(attr), uintptr(value), uintptr(size), uintptr(prevvalue), uintptr(unsafe.Pointer(returnedsize)))
  	if r1 == 0 {
  		err = errnoErr(e1)
+diff --git a/src/testing/testing.go b/src/testing/testing.go
+index c7431e5c..1133e57e 100644
+--- a/src/testing/testing.go
++++ b/src/testing/testing.go
+@@ -1706,6 +1706,10 @@ func (c *common) Chdir(dir string) {
+ 	if err != nil {
+ 		c.Fatal(err)
+ 	}
++	// BACKPORT(NT_51): Windows XP lacks GetFinalPathNameByHandleW, so
++	// os.(*File).Chdir cannot restore the directory from the descriptor.
++	// Keep the path as a fallback for platforms where it is unsupported.
++	oldpath, oldpathErr := os.Getwd()
+ 	if err := os.Chdir(dir); err != nil {
+ 		c.Fatal(err)
+ 	}
+@@ -1727,10 +1731,12 @@ func (c *common) Chdir(dir string) {
+ 	c.Cleanup(func() {
+ 		err := oldwd.Chdir()
+ 		oldwd.Close()
++		if err != nil && oldpathErr == nil {
++			err = os.Chdir(oldpath)
++		}
+ 		if err != nil {
+ 			// It's not safe to continue with tests if we can't
+-			// get back to the original working directory. Since
+-			// we are holding a dirfd, this is highly unlikely.
++			// get back to the original working directory.
+ 			panic("testing.Chdir: " + err.Error())
+ 		}
+ 	})

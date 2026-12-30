@@ -53,7 +53,12 @@ func sigresume()
 
 func initExceptionHandler() {
 	stdcall(_AddVectoredExceptionHandler, 1, abi.FuncPCABI0(exceptiontramp))
-	if _AddVectoredContinueHandler != nil {
+	// Never use vectored continue handlers on 386: sys_windows_386.s defines
+	// firstcontinuetramp as a bare INT 3 stub ("is never called"), so
+	// registering it turns every exception that reaches the continue chain into
+	// an unhandled breakpoint. Upstream uses SetUnhandledExceptionFilter on 386,
+	// which is also what Windows XP needs.
+	if GOARCH != "386" && _AddVectoredContinueHandler != nil {
 		stdcall(_AddVectoredContinueHandler, 1, abi.FuncPCABI0(firstcontinuetramp))
 		stdcall(_AddVectoredContinueHandler, 0, abi.FuncPCABI0(lastcontinuetramp))
 	} else {

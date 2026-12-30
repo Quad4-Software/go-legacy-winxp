@@ -634,6 +634,7 @@ type fileBasicInformation struct {
 	LastWriteTime  int64
 	ChangeTime     int64
 	FileAttributes uint32
+	_              uint32 // FILE_BASIC_INFORMATION is 40 bytes on 386 too
 }
 
 func ntSetFileBasicInfo(handle syscall.Handle, buf unsafe.Pointer) error {
