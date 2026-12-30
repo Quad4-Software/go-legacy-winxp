@@ -88,8 +88,15 @@ if not "!SHARE!"=="" (
 REM Boot-time retest hook for cached disks.
 if not exist "%USERPROFILE%\Start Menu\Programs\Startup" mkdir "%USERPROFILE%\Start Menu\Programs\Startup"
 echo @echo off > "%USERPROFILE%\Start Menu\Programs\Startup\go-xp-retest.bat"
-echo if exist \\host.lan\Data\run.bat call \\host.lan\Data\run.bat >> "%USERPROFILE%\Start Menu\Programs\Startup\go-xp-retest.bat"
-echo if exist Z:\run.bat call Z:\run.bat >> "%USERPROFILE%\Start Menu\Programs\Startup\go-xp-retest.bat"
+echo if exist \\host.lan\Data\run.bat goto xp_retest_host >> "%USERPROFILE%\Start Menu\Programs\Startup\go-xp-retest.bat"
+echo if exist Z:\run.bat goto xp_retest_z >> "%USERPROFILE%\Start Menu\Programs\Startup\go-xp-retest.bat"
+echo goto xp_retest_done >> "%USERPROFILE%\Start Menu\Programs\Startup\go-xp-retest.bat"
+echo :xp_retest_host >> "%USERPROFILE%\Start Menu\Programs\Startup\go-xp-retest.bat"
+echo call \\host.lan\Data\run.bat >> "%USERPROFILE%\Start Menu\Programs\Startup\go-xp-retest.bat"
+echo goto xp_retest_done >> "%USERPROFILE%\Start Menu\Programs\Startup\go-xp-retest.bat"
+echo :xp_retest_z >> "%USERPROFILE%\Start Menu\Programs\Startup\go-xp-retest.bat"
+echo call Z:\run.bat >> "%USERPROFILE%\Start Menu\Programs\Startup\go-xp-retest.bat"
+echo :xp_retest_done >> "%USERPROFILE%\Start Menu\Programs\Startup\go-xp-retest.bat"
 
 if not "!SHARE!"=="" (
   if "!STATUS!"=="PASS" shutdown -s -t 15

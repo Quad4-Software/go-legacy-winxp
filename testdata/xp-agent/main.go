@@ -29,6 +29,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -172,19 +173,24 @@ func runCommand(spec string) string {
 
 // runHidden runs a command without a console window and captures output.
 func runHidden(verb, rest string, timeout time.Duration) string {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
 	var cmd *exec.Cmd
 	if verb == "runsh" {
-		cmd = exec.Command("cmd.exe", "/c", rest)
+		cmd = exec.CommandContext(ctx, "cmd.exe", "/c", rest)
 	} else {
 		fields := strings.Fields(rest)
 		if len(fields) == 0 {
 			return "error=run needs an exe\n"
 		}
-		cmd = exec.Command(fields[0], fields[1:]...)
+		cmd = exec.CommandContext(ctx, fields[0], fields[1:]...)
 	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: createNoWindow | createUnicodeEnvironment}
 	cmd.Stdin = nil
 	out, err := cmd.CombinedOutput()
+	if ctx.Err() == context.DeadlineExceeded {
+		return fmt.Sprintf("error=timeout after %v\n%s", timeout, out)
+	}
 	code := 0
 	if ee, ok := err.(*exec.ExitError); ok {
 		code = ee.ExitCode()

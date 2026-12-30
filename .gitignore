@@ -53,11 +53,13 @@ _testmain.go
 /docker/xp/shared/*.exe
 /docker/xp/shared/result.txt
 /docker/xp/shared/smoke.out
+/docker/xp/shared/smoke.tmp
 /docker/xp/shared/smoke.log
 /docker/xp/shared/smoke.exit
 /docker/xp/shared/smoke-report.txt
 /docker/xp/shared/smoke*.out
 /docker/xp/shared/reticulum.out
+/docker/xp/shared/agent/
 /docker/xp/shared/.keep
 /docker/xp/iso/*.iso
 /docker/xp/iso/*.partial

@@ -341,7 +341,13 @@ func (fd *FD) execIO(
 		// IO started asynchronously or completed synchronously but
 		// a sync notification is required. Wait for it to complete.
 		waitErr = fd.waitIO(o)
-		if fd.isFile {
+		if fd.kind == kindNet && !hasCancelIoEx() && fd.closing() {
+			// Close closes the socket to cancel this operation on a kernel
+			// without CancelIoEx. The event wait above is what makes the
+			// overlapped storage safe to reuse. Do not pass the closed,
+			// possibly reused, socket number to WSAGetOverlappedResult.
+			err = syscall.ERROR_OPERATION_ABORTED
+		} else if fd.isFile {
 			err = windows.GetOverlappedResult(fd.Sysfd, &o.o, &qty, false)
 		} else {
 			var flags uint32
@@ -441,6 +447,10 @@ type FD struct {
 	// before execIO returns.
 	readPinner  runtime.Pinner
 	writePinner runtime.Pinner
+
+	// earlyClosed reports whether Close already closed a socket to cancel
+	// its overlapped operations on a kernel without CancelIoEx.
+	earlyClosed atomic.Bool
 }
 
 // setOffset sets the offset fields of the overlapped object
@@ -799,7 +809,9 @@ func (fd *FD) destroy() error {
 	switch fd.kind {
 	case kindNet:
 		// The net package uses the CloseFunc variable for testing.
-		err = CloseFunc(fd.Sysfd)
+		if !fd.earlyClosed.Load() {
+			err = CloseFunc(fd.Sysfd)
+		}
 	default:
 		err = syscall.CloseHandle(fd.Sysfd)
 	}
@@ -830,8 +842,19 @@ func (fd *FD) Close() error {
 	}
 
 	if fd.kind == kindPipe || fd.offPoller() {
-		// Nothing else ends a wait on a handle the poller does not watch.
-		syscall.CancelIoEx(fd.Sysfd, nil)
+		if fd.kind == kindNet && !hasCancelIoEx() {
+			// CancelIo cannot cancel I/O posted by another thread. Closing a
+			// socket cancels its overlapped operations and performs their
+			// completion notifications. The close below waits for those
+			// operations, so their overlapped storage stays alive long
+			// enough, and destroy skips the second closesocket.
+			if err := CloseFunc(fd.Sysfd); err == nil {
+				fd.earlyClosed.Store(true)
+			}
+		} else {
+			// Nothing else ends a wait on a handle the poller does not watch.
+			syscall.CancelIoEx(fd.Sysfd, nil)
+		}
 	}
 	// unblock pending reader and writer
 	fd.pd.evict()

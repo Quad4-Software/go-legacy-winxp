@@ -37,6 +37,7 @@ func helperMain(mode string) {
 		// Copy stdin to stdout until EOF.
 		_, _ = io.Copy(os.Stdout, os.Stdin)
 	case "__helper_sleep":
+		fmt.Println("ready")
 		secs := 60
 		if len(os.Args) > 2 {
 			if n, err := strconv.Atoi(os.Args[2]); err == nil {

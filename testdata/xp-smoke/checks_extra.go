@@ -102,6 +102,7 @@ func extraChecks(passed *int) {
 	runCheck("exec_self_args", checkExecSelfArgs, passed)
 	runCheck("exec_env_dir", func() error { return checkExecEnvDir(dir) }, passed)
 	runCheck("exec_stdin_stdout", checkExecStdinStdout, passed)
+	runCheck("exec_stdinpipe_eof", checkExecStdinPipeEOF, passed)
 	runCheck("exec_kill", checkExecKill, passed)
 	runCheck("exec_wait_delay", checkExecWaitDelay, passed)
 
@@ -114,6 +115,7 @@ func extraChecks(passed *int) {
 	runCheck("net_udp_listenpacket", checkNetUDPListenPacket, passed)
 	runCheck("net_udp_deadline", checkNetUDPDeadline, passed)
 	runCheck("net_pipe", checkNetPipe, passed)
+	runCheck("net_close_pending_io", checkNetClosePendingIO, passed)
 	runCheck("net_parseip_cidr", checkNetParseIPCIDR, passed)
 	runCheck("netip_parse", checkNetIPParse, passed)
 	runCheck("net_url_parse", checkNetURLParse, passed)
@@ -738,14 +740,60 @@ func checkExecStdinStdout() error {
 	return nil
 }
 
+func checkExecStdinPipeEOF() error {
+	exe, err := smokeExe()
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, exe, "__helper_echo")
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return fmt.Errorf("stdin pipe: %w", err)
+	}
+	var out bytes.Buffer
+	cmd.Stdout = &out
+	if err := cmd.Start(); err != nil {
+		return fmt.Errorf("start: %w", err)
+	}
+	if _, err := stdin.Write([]byte("stdin-data")); err != nil {
+		cmd.Process.Kill()
+		cmd.Wait()
+		return fmt.Errorf("write stdin: %w", err)
+	}
+	if err := stdin.Close(); err != nil {
+		cmd.Process.Kill()
+		cmd.Wait()
+		return fmt.Errorf("close stdin: %w", err)
+	}
+	if err := cmd.Wait(); err != nil {
+		return fmt.Errorf("wait: %w", err)
+	}
+	if out.String() != "stdin-data" {
+		return fmt.Errorf("stdout=%q", out.String())
+	}
+	return nil
+}
+
 func checkExecKill() error {
 	exe, err := smokeExe()
 	if err != nil {
 		return err
 	}
 	cmd := exec.Command(exe, "__helper_sleep", "60")
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return fmt.Errorf("stdout pipe: %w", err)
+	}
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("start: %w", err)
+	}
+	var ready [1]byte
+	if _, err := stdout.Read(ready[:]); err != nil {
+		cmd.Process.Kill()
+		cmd.Wait()
+		return fmt.Errorf("readiness: %w", err)
 	}
 	if err := cmd.Process.Kill(); err != nil {
 		cmd.Wait()
@@ -893,6 +941,81 @@ func checkNetUDPDeadline() error {
 	return nil
 }
 
+func checkNetClosePendingIO() error {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return err
+	}
+	acceptErr := make(chan error, 1)
+	go func() {
+		c, err := ln.Accept()
+		if c != nil {
+			c.Close()
+		}
+		acceptErr <- err
+	}()
+	time.Sleep(50 * time.Millisecond)
+	if err := ln.Close(); err != nil {
+		return fmt.Errorf("close listener: %w", err)
+	}
+	select {
+	case err := <-acceptErr:
+		if err == nil {
+			return fmt.Errorf("accept after listener close succeeded")
+		}
+	case <-time.After(3 * time.Second):
+		return fmt.Errorf("accept did not finish after listener close")
+	}
+
+	ln, err = net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return err
+	}
+	defer ln.Close()
+	accepted := make(chan net.Conn, 1)
+	go func() {
+		c, err := ln.Accept()
+		if err != nil {
+			accepted <- nil
+			return
+		}
+		accepted <- c
+	}()
+	client, err := net.Dial("tcp", ln.Addr().String())
+	if err != nil {
+		return fmt.Errorf("dial: %w", err)
+	}
+	defer client.Close()
+	var server net.Conn
+	select {
+	case server = <-accepted:
+	case <-time.After(3 * time.Second):
+		return fmt.Errorf("accept did not finish")
+	}
+	if server == nil {
+		return fmt.Errorf("accept failed")
+	}
+	readErr := make(chan error, 1)
+	go func() {
+		var b [1]byte
+		_, err := server.Read(b[:])
+		readErr <- err
+	}()
+	time.Sleep(50 * time.Millisecond)
+	if err := server.Close(); err != nil {
+		return fmt.Errorf("close connection: %w", err)
+	}
+	select {
+	case err := <-readErr:
+		if err == nil {
+			return fmt.Errorf("read after connection close succeeded")
+		}
+	case <-time.After(3 * time.Second):
+		return fmt.Errorf("read did not finish after connection close")
+	}
+	return nil
+}
+
 func checkNetPipe() error {
 	c1, c2 := net.Pipe()
 	defer c1.Close()
@@ -1006,7 +1129,8 @@ func checkNetHTTPHttptest() error {
 		w.Write([]byte("httptest-ok"))
 	}))
 	defer srv.Close()
-	resp, err := http.Get(srv.URL)
+	client := &http.Client{Timeout: 5 * time.Second}
+	resp, err := client.Get(srv.URL)
 	if err != nil {
 		return err
 	}
@@ -1033,7 +1157,8 @@ func checkNetHTTPPostForm() error {
 		w.Write([]byte("field=" + r.Form.Get("field")))
 	}))
 	defer srv.Close()
-	resp, err := http.PostForm(srv.URL, url.Values{"field": {"value"}})
+	client := &http.Client{Timeout: 5 * time.Second}
+	resp, err := client.PostForm(srv.URL, url.Values{"field": {"value"}})
 	if err != nil {
 		return err
 	}

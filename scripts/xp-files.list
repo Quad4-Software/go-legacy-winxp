@@ -16,10 +16,17 @@ src/net/fd_windows.go
 src/net/interface_windows.go
 src/net/sock_windows.go
 src/os/dir_windows.go
+src/os/exec/exec.go
+src/os/exec/pipe_other.go
+src/os/exec/pipe_windows.go
 src/os/file_windows.go
 src/os/types_windows.go
 src/runtime/netpoll_windows.go
 src/runtime/os_windows.go
 src/runtime/signal_windows.go
+src/runtime/syscall_windows.go
+src/syscall/dll_windows.go
+src/syscall/xp_exports_other_windows.go
+src/syscall/xp_exports_windows.go
 src/syscall/zsyscall_windows.go
 src/testing/testing.go

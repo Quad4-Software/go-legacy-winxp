@@ -557,6 +557,7 @@ func (c *Cmd) childStdin() (*os.File, error) {
 	if err != nil {
 		return nil, err
 	}
+	parentPipeCloseOnExec(pw)
 
 	c.childIOFiles = append(c.childIOFiles, pr)
 	c.parentIOPipes = append(c.parentIOPipes, pw)
@@ -606,6 +607,7 @@ func (c *Cmd) writerDescriptor(w io.Writer) (*os.File, error) {
 	if err != nil {
 		return nil, err
 	}
+	parentPipeCloseOnExec(pr)
 
 	c.childIOFiles = append(c.childIOFiles, pw)
 	c.parentIOPipes = append(c.parentIOPipes, pr)
@@ -1079,6 +1081,7 @@ func (c *Cmd) StdinPipe() (io.WriteCloser, error) {
 	if err != nil {
 		return nil, err
 	}
+	parentPipeCloseOnExec(pw)
 	c.Stdin = pr
 	c.childIOFiles = append(c.childIOFiles, pr)
 	c.parentIOPipes = append(c.parentIOPipes, pw)
@@ -1104,6 +1107,7 @@ func (c *Cmd) StdoutPipe() (io.ReadCloser, error) {
 	if err != nil {
 		return nil, err
 	}
+	parentPipeCloseOnExec(pr)
 	c.Stdout = pw
 	c.childIOFiles = append(c.childIOFiles, pw)
 	c.parentIOPipes = append(c.parentIOPipes, pr)
@@ -1129,6 +1133,7 @@ func (c *Cmd) StderrPipe() (io.ReadCloser, error) {
 	if err != nil {
 		return nil, err
 	}
+	parentPipeCloseOnExec(pr)
 	c.Stderr = pw
 	c.childIOFiles = append(c.childIOFiles, pw)
 	c.parentIOPipes = append(c.parentIOPipes, pr)

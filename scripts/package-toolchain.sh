@@ -32,7 +32,7 @@ mkdir -p "$DEST"
 cp -a "$ROOT/." "$DEST/"
 cd "$DEST"
 
-rm -rf .git .github patches test doc misc skills agent-tools
+rm -rf .git .github patches test doc docs misc skills agent-tools docker testdata scripts
 rm -f .gitattributes .gitignore
 find . -name '*.md' -type f -delete
 find src -name '*_test.go' -delete
